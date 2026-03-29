@@ -80,3 +80,4 @@ These services require API keys and have usage costs.
 - No automatic speaker identification (manual labeling only)
 - Requires internet connection (Web Speech API is cloud-based)
 - Limited to browsers that support Web Speech API
+"# medical-scribe" 
