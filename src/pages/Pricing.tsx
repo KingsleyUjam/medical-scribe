@@ -1,14 +1,10 @@
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext';
+import { Link } from 'react-router-dom';
 
 export const Pricing = () => {
   const [annual, setAnnual] = useState(false);
   const [loading, setLoading] = useState<string | null>(null);
-  const navigate = useNavigate();
-  const { user } = useAuth();
 
   const plans = [
     {
@@ -30,30 +26,12 @@ export const Pricing = () => {
     },
   ];
 
-  const handleSubscribe = async (priceId: string, planName: string) => {
-    if (!user) {
-      navigate('/signup');
-      return;
-    }
-
+  const handleSubscribe = async (_priceId: string, planName: string) => {
     setLoading(planName);
-    try {
-      const { data, error } = await supabase.functions.invoke('create-checkout-session', {
-        body: {
-          priceId,
-          successUrl: `${window.location.origin}/dashboard?success=true`,
-          cancelUrl: `${window.location.origin}/pricing`,
-        },
-      });
-
-      if (error) throw error;
-      if (data.url) window.location.href = data.url;
-    } catch (error) {
-      console.error('Checkout error:', error);
-      alert('Failed to start checkout. Please try again.');
-    } finally {
+    setTimeout(() => {
       setLoading(null);
-    }
+      alert('Checkout is disabled in local-only mode.');
+    }, 300);
   };
 
   return (

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TranscriptionControls } from '../components/TranscriptionControls';
 import { ImprovedLiveTranscript } from '../components/ImprovedLiveTranscript';
@@ -11,22 +11,32 @@ import { Speaker } from '../types';
 import { Mic, Settings } from 'lucide-react';
 import { useToast } from '../hooks/use-toast';
 import { useRealtimeTranscription } from '../hooks/useRealtimeTranscription';
-import { useRevAITranscription } from '../hooks/useRevAITranscription';
+import { useDeepgramTranscription } from '../hooks/useRevAITranscription';
 import { Alert, AlertDescription } from '../components/ui/alert';
-import { generateClinicalNoteDirectly, getOpenAIKey } from '../utils/openaiDirect';
-import { getTranscriptionProvider, getRevAIKey } from '../utils/revaiDirect';
+import { generateClinicalNoteWithResilience, getOpenAIKey, NoteDetailMode } from '../utils/openaiDirect';
+import { getTranscriptionProvider, getDeepgramKey, setTranscriptionProvider } from '../utils/revaiDirect';
+import { redactNames } from '../utils/redactNames';
+
+const getSavedNoteDetailMode = (): NoteDetailMode => {
+  const saved = localStorage.getItem('noteDetail');
+  if (saved === 'summary') return 'short';
+  if (saved === 'ultrashort' || saved === 'short' || saved === 'detailed') {
+    return saved;
+  }
+  return 'short';
+};
 
 export const TranscriptionApp = () => {
   const { toast } = useToast();
   const browserHook = useRealtimeTranscription();
-  const revaiHook = useRevAITranscription();
+  const deepgramHook = useDeepgramTranscription();
   
   const provider = getTranscriptionProvider();
-  const hook = provider === 'revai' ? revaiHook : browserHook;
+  const hook = provider === 'deepgram' ? deepgramHook : browserHook;
 
   const [formattedNote, setFormattedNote] = useState('');
   const [refreshHistory, setRefreshHistory] = useState(0);
-  const [detailedNote, setDetailedNote] = useState(false);
+  const [noteDetailMode, setNoteDetailMode] = useState<NoteDetailMode>(getSavedNoteDetailMode());
   const [templateSections, setTemplateSections] = useState<any>(null);
   const [isGeneratingNote, setIsGeneratingNote] = useState(false);
 
@@ -47,24 +57,51 @@ export const TranscriptionApp = () => {
       toast({ title: "API Key Required", description: "Add OpenAI key in Settings", variant: "destructive" });
       return;
     }
-    if (provider === 'revai' && !getRevAIKey()) {
-      toast({ title: "Rev AI Key Required", description: "Add Rev AI key in Settings for speaker diarization", variant: "destructive" });
+    if (provider === 'deepgram' && !getDeepgramKey()) {
+      toast({ title: "Deepgram Key Required", description: "Add Deepgram key in Settings for speaker diarization", variant: "destructive" });
       return;
+    }
+    // Large Start button also starts a fresh session (clears prior transcript + note).
+    if (hook.segments.length > 0 || formattedNote) {
+      hook.clearSession();
+      setFormattedNote('');
+      setTemplateSections(null);
     }
     try {
       await hook.startRecording();
-      toast({ title: "Recording started", description: provider === 'revai' ? "Rev AI with speaker detection" : "Browser transcription" });
+      toast({ title: "Recording started", description: provider === 'deepgram' ? "Deepgram with speaker detection" : "Browser transcription" });
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      if (provider === 'deepgram') {
+        try {
+          setTranscriptionProvider('browser');
+          await browserHook.startRecording();
+          toast({ title: "Deepgram failed - switched to Browser mode", description: "Recording continues with fallback transcription." });
+          return;
+        } catch {
+          // fall through to error toast
+        }
+      }
+      toast({ title: "Error", description: err.message || 'Failed to start recording', variant: "destructive" });
     }
   };
 
   const handleStop = async () => {
     const capturedSegments = [...hook.segments];
+    const capturedInterim = hook.interimText?.trim();
     hook.stopRecording();
-    if (capturedSegments.length > 0) {
+    if (capturedSegments.length > 0 || capturedInterim) {
+      const normalizedSegments =
+        capturedSegments.length > 0
+          ? capturedSegments
+          : [{ speaker: 'Patient', text: capturedInterim, timestamp: new Date().toISOString() }];
       toast({ title: "Generating notes..." });
-      await generateNote(capturedSegments);
+      await generateNote(normalizedSegments as typeof hook.segments);
+    } else {
+      toast({
+        title: "No transcript captured",
+        description: "No speech was transcribed. Please retry or switch provider in Settings.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -75,24 +112,39 @@ export const TranscriptionApp = () => {
       const fullTranscript = segsToUse.map(seg => `${seg.speaker}: ${seg.text}`).join('\n\n');
       if (!fullTranscript.trim()) throw new Error("No transcript content");
 
-      const clinicalNote = await generateClinicalNoteDirectly(fullTranscript, detailedNote, templateSections);
+      // Raw transcript: GPT applies semantic speaker correction inside one call (faster + more accurate than trusting diarization labels).
+      const clinicalNote = await generateClinicalNoteWithResilience(fullTranscript, noteDetailMode, templateSections);
       setFormattedNote(clinicalNote);
-      
-      const { redactNames } = await import('../utils/redactNames');
-      const redactedNote = redactNames(clinicalNote);
-      const pcMatch = clinicalNote.match(/PC[:\s]*\n*-?\s*([^\n]+)/i);
-      const consultationTitle = pcMatch?.[1]?.trim().substring(0, 60) || 'Consultation';
-      
-      const saved = JSON.parse(localStorage.getItem('consultations') || '[]');
-      saved.unshift({ id: Date.now().toString(), title: consultationTitle, transcript: redactedNote, consultation_type: 'face-to-face', created_at: new Date().toISOString() });
-      if (saved.length > 50) saved.pop();
-      localStorage.setItem('consultations', JSON.stringify(saved));
-      
-      toast({ title: "Note generated" });
-      setRefreshHistory(prev => prev + 1);
+
+      let historySaved = true;
+      try {
+        const redactedNote = redactNames(clinicalNote);
+        const pcMatch = clinicalNote.match(/PC[:\s]*\n*-?\s*([^\n]+)/i);
+        const consultationTitle = pcMatch?.[1]?.trim().substring(0, 60) || 'Consultation';
+        const saved = JSON.parse(localStorage.getItem('consultations') || '[]');
+        saved.unshift({ id: Date.now().toString(), title: consultationTitle, transcript: redactedNote, consultation_type: 'face-to-face', created_at: new Date().toISOString() });
+        if (saved.length > 50) saved.pop();
+        localStorage.setItem('consultations', JSON.stringify(saved));
+        setRefreshHistory((prev) => prev + 1);
+      } catch {
+        historySaved = false;
+      }
+
+      toast({
+        title: "Note generated",
+        ...(historySaved
+          ? {}
+          : { description: "Note is on screen; sidebar history did not save (e.g. storage blocked)." }),
+      });
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
-    } finally { setIsGeneratingNote(false); }
+      toast({
+        title: "Note generation failed",
+        description: err.message || "Check internet and OpenAI key, then use Regenerate.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsGeneratingNote(false);
+    }
   };
 
   const handleNewSession = () => { hook.clearSession(); setFormattedNote(''); setTemplateSections(null); };
@@ -125,8 +177,8 @@ export const TranscriptionApp = () => {
               <div>
                 <h1 className="text-3xl font-bold text-gray-900">Consultation Transcription</h1>
                 <div className="flex items-center gap-3 text-gray-600">
-                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${provider === 'revai' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-                    {provider === 'revai' ? 'Rev AI (Speaker Detection)' : 'Browser (Free)'}
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${provider === 'deepgram' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
+                    {provider === 'deepgram' ? 'Deepgram (Speaker Detection)' : 'Browser (Free)'}
                   </span>
                   <AudioLevelIndicator level={hook.audioLevel} isRecording={hook.isRecording} />
                 </div>
@@ -148,12 +200,34 @@ export const TranscriptionApp = () => {
           <div className="mb-4"><TemplateSelector onApplyTemplate={setTemplateSections} /></div>
 
           <div className="mb-6 flex items-center gap-3 flex-wrap">
-            <TranscriptionControls isRecording={hook.isRecording} isPaused={hook.isPaused} onStart={handleStart} onStop={handleStop} onPause={hook.pauseRecording} onResume={hook.resumeRecording} />
+            <TranscriptionControls
+              isRecording={hook.isRecording}
+              isPaused={hook.isPaused}
+              onStart={handleStart}
+              onStop={handleStop}
+              onPause={hook.pauseRecording}
+              onResume={hook.resumeRecording}
+              hasPriorSession={hook.segments.length > 0 || !!formattedNote}
+            />
             {!hook.isRecording && hasContent && <button onClick={handleNewSession} className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium">New Session</button>}
             {!hook.isRecording && hook.segments.length > 0 && <button onClick={() => generateNote()} disabled={isGeneratingNote} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium disabled:opacity-50">{isGeneratingNote ? 'Generating...' : formattedNote ? 'Regenerate' : 'Generate Notes'}</button>}
-            <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer ml-auto">
-              <input type="checkbox" checked={detailedNote} onChange={(e) => setDetailedNote(e.target.checked)} className="w-4 h-4 rounded" /><span>Detailed</span>
-            </label>
+            <div className="ml-auto flex items-center gap-2 text-sm text-gray-700">
+              <label htmlFor="note-detail-mode" className="font-medium">Note detail</label>
+              <select
+                id="note-detail-mode"
+                value={noteDetailMode}
+                onChange={(e) => {
+                  const next = e.target.value as NoteDetailMode;
+                  setNoteDetailMode(next);
+                  localStorage.setItem('noteDetail', next);
+                }}
+                className="px-2 py-1 border rounded-md bg-white"
+              >
+                <option value="ultrashort">Ultra-short</option>
+                <option value="short">Short (default)</option>
+                <option value="detailed">Detailed</option>
+              </select>
+            </div>
           </div>
 
           <div className="grid lg:grid-cols-2 gap-6">

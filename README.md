@@ -1,6 +1,6 @@
 # Personal Consultation Transcription Tool
 
-A simplified, personal transcription tool for consultations with live transcription and speaker management.
+A local-first consultation tool with Deepgram live transcription and OpenAI post-consult note generation.
 
 ## Features
 
@@ -23,13 +23,29 @@ A simplified, personal transcription tool for consultations with live transcript
    ```bash
    npm run dev
    ```
+   Open the **Local** URL printed in the terminal (default `http://localhost:8080/`). If port 8080 is already in use, Vite picks the next free port (e.g. `8081`) — always use the URL shown after `npm run dev`.
 
-3. **Start Transcribing**
+3. **Configure Keys in Settings**
+   - Add `Deepgram API key` (live transcription + diarization)
+   - Add `OpenAI API key` (post-consult clinical notes, referrals, A&G)
+
+4. **Start Transcribing**
    - Click "Start Consultation" to begin recording
-   - Speak naturally - the tool will transcribe in real-time
-   - Use the speaker manager to customize labels
-   - Click "Stop" when finished to generate a formatted clinical note
-   - Copy or download your transcription
+   - Speak naturally - live transcript appears in real-time
+   - Click "Stop" to automatically generate clinical notes
+   - Referral and A&G are generated only when user clicks those buttons
+   - Use Settings to export/import local backups between devices
+
+## Deploy To Vercel (Always-On URL)
+
+1. Push this project to GitHub.
+2. In Vercel, import the GitHub repo.
+3. Framework preset: `Vite` (auto-detected).
+4. Build command: `npm run build`
+5. Output directory: `dist`
+6. Deploy.
+
+This project includes `vercel.json` with SPA rewrites so all routes load correctly.
 
 ## Browser Compatibility
 

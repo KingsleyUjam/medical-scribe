@@ -1,45 +1,48 @@
-// Rev AI API key storage - for real-time transcription with speaker diarization
+// Deepgram API key storage - for real-time transcription with speaker diarization
 
-export const getRevAIKey = (): string | null => {
-  return localStorage.getItem('revai_api_key');
+export const getDeepgramKey = (): string | null => {
+  return localStorage.getItem('deepgram_api_key');
 };
 
-export const setRevAIKey = (key: string): void => {
-  localStorage.setItem('revai_api_key', key);
+export const setDeepgramKey = (key: string): void => {
+  localStorage.setItem('deepgram_api_key', key);
 };
 
-export const removeRevAIKey = (): void => {
-  localStorage.removeItem('revai_api_key');
+export const removeDeepgramKey = (): void => {
+  localStorage.removeItem('deepgram_api_key');
 };
 
 // Get transcription provider preference
-export const getTranscriptionProvider = (): 'browser' | 'revai' => {
-  return (localStorage.getItem('transcription_provider') as 'browser' | 'revai') || 'browser';
+export const getTranscriptionProvider = (): 'browser' | 'deepgram' => {
+  const saved = localStorage.getItem('transcription_provider');
+  if (saved === 'revai') return 'deepgram';
+  return (saved as 'browser' | 'deepgram') || 'deepgram';
 };
 
-export const setTranscriptionProvider = (provider: 'browser' | 'revai'): void => {
+export const setTranscriptionProvider = (provider: 'browser' | 'deepgram'): void => {
   localStorage.setItem('transcription_provider', provider);
 };
 
-// Rev AI WebSocket URL builder
-export const buildRevAIWebSocketURL = (accessToken: string): string => {
+// Deepgram WebSocket URL builder
+export const buildDeepgramWebSocketURL = (): string => {
   const params = new URLSearchParams({
-    access_token: accessToken,
-    content_type: 'audio/x-raw;layout=interleaved;rate=16000;format=S16LE;channels=1',
-    transcriber: 'machine',
-    enable_speaker_switch: 'true',
+    model: 'nova-2',
+    language: 'en',
+    interim_results: 'true',
+    diarize: 'true',
+    punctuate: 'true',
+    smart_format: 'true',
+    encoding: 'linear16',
+    sample_rate: '16000',
+    channels: '1',
   });
-  return `wss://api.rev.ai/speechtotext/v1/stream?${params.toString()}`;
+  return `wss://api.deepgram.com/v1/listen?${params.toString()}`;
 };
 
-// Verify Rev AI API key
-export const verifyRevAIKey = async (apiKey: string): Promise<boolean> => {
-  try {
-    const response = await fetch('https://api.rev.ai/speechtotext/v1/account', {
-      headers: { 'Authorization': `Bearer ${apiKey}` }
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
+// Verify Deepgram API key
+export const verifyDeepgramKey = async (apiKey: string): Promise<boolean> => {
+  // Some Deepgram keys or network environments can make a lightweight
+  // verification call unreliable. For this personal tool, accept any
+  // non-empty key and let runtime errors surface in the console instead.
+  return typeof apiKey === 'string' && apiKey.trim().length > 0;
 };

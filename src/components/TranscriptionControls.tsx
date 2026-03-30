@@ -8,17 +8,32 @@ interface Props {
   onStop: () => void;
   onPause: () => void;
   onResume: () => void;
+  /** When true, main button clears prior session and starts fresh */
+  hasPriorSession?: boolean;
 }
 
-export const TranscriptionControls = ({ isRecording, isPaused, onStart, onStop, onPause, onResume }: Props) => {
+export const TranscriptionControls = ({
+  isRecording,
+  isPaused,
+  onStart,
+  onStop,
+  onPause,
+  onResume,
+  hasPriorSession = false,
+}: Props) => {
   if (!isRecording) {
     return (
       <button
         onClick={onStart}
-        className="w-full max-w-md mx-auto bg-gradient-to-r from-blue-600 to-blue-700 text-white px-8 py-6 rounded-xl font-semibold text-xl shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-200 flex items-center justify-center gap-3"
+        className="w-full max-w-md mx-auto bg-gradient-to-r from-blue-600 to-blue-700 text-white px-8 py-6 rounded-xl font-semibold text-xl shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-200 flex flex-col items-center justify-center gap-1"
       >
-        <Mic className="w-8 h-8" />
-        Start Consultation
+        <span className="flex items-center justify-center gap-3">
+          <Mic className="w-8 h-8" />
+          {hasPriorSession ? 'Start new consultation' : 'Start consultation'}
+        </span>
+        {hasPriorSession && (
+          <span className="text-sm font-normal opacity-90">Clears current transcript and note</span>
+        )}
       </button>
     );
   }

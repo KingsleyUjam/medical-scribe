@@ -1,22 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { Key, Eye, EyeOff, Check, AlertCircle, ExternalLink, Mic } from 'lucide-react';
+import { Key, Eye, EyeOff, Check, AlertCircle, Mic } from 'lucide-react';
 import { getOpenAIKey, setOpenAIKey, removeOpenAIKey } from '../utils/openaiDirect';
-import { getRevAIKey, setRevAIKey, removeRevAIKey, verifyRevAIKey, getTranscriptionProvider, setTranscriptionProvider } from '../utils/revaiDirect';
+import { getDeepgramKey, setDeepgramKey, removeDeepgramKey, verifyDeepgramKey, getTranscriptionProvider, setTranscriptionProvider } from '../utils/revaiDirect';
 
 export const APIKeySettings = () => {
   const [openaiKey, setOpenaiKeyState] = useState('');
-  const [revaiKey, setRevaiKeyState] = useState('');
+  const [deepgramKey, setDeepgramKeyState] = useState('');
   const [showOpenAI, setShowOpenAI] = useState(false);
-  const [showRevAI, setShowRevAI] = useState(false);
+  const [showDeepgram, setShowDeepgram] = useState(false);
   const [hasOpenAI, setHasOpenAI] = useState(false);
-  const [hasRevAI, setHasRevAI] = useState(false);
+  const [hasDeepgram, setHasDeepgram] = useState(false);
   const [saving, setSaving] = useState('');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [provider, setProvider] = useState<'browser' | 'revai'>('browser');
+  const [provider, setProvider] = useState<'browser' | 'deepgram'>('browser');
 
   useEffect(() => {
     if (getOpenAIKey()) { setHasOpenAI(true); setOpenaiKeyState('sk-' + '•'.repeat(40)); }
-    if (getRevAIKey()) { setHasRevAI(true); setRevaiKeyState('•'.repeat(40)); }
+    if (getDeepgramKey()) { setHasDeepgram(true); setDeepgramKeyState('•'.repeat(40)); }
     setProvider(getTranscriptionProvider());
   }, []);
 
@@ -34,23 +34,23 @@ export const APIKeySettings = () => {
     finally { setSaving(''); }
   };
 
-  const handleSaveRevAI = async () => {
-    if (!revaiKey || revaiKey.includes('•')) { setMessage({ type: 'error', text: 'Enter a valid Rev AI key' }); return; }
-    setSaving('revai');
-    const valid = await verifyRevAIKey(revaiKey);
+  const handleSaveDeepgram = async () => {
+    if (!deepgramKey || deepgramKey.includes('•')) { setMessage({ type: 'error', text: 'Enter a valid Deepgram key' }); return; }
+    setSaving('deepgram');
+    const valid = await verifyDeepgramKey(deepgramKey);
     if (valid) {
-      setRevAIKey(revaiKey);
-      setHasRevAI(true);
-      setRevaiKeyState('•'.repeat(40));
-      setMessage({ type: 'success', text: 'Rev AI key saved!' });
-    } else { setMessage({ type: 'error', text: 'Invalid Rev AI key' }); }
+      setDeepgramKey(deepgramKey);
+      setHasDeepgram(true);
+      setDeepgramKeyState('•'.repeat(40));
+      setMessage({ type: 'success', text: 'Deepgram key saved!' });
+    } else { setMessage({ type: 'error', text: 'Invalid Deepgram key' }); }
     setSaving('');
   };
 
-  const handleProviderChange = (p: 'browser' | 'revai') => {
+  const handleProviderChange = (p: 'browser' | 'deepgram') => {
     setProvider(p);
     setTranscriptionProvider(p);
-    setMessage({ type: 'success', text: `Transcription: ${p === 'revai' ? 'Rev AI (speaker diarization)' : 'Browser (free)'}` });
+    setMessage({ type: 'success', text: `Transcription: ${p === 'deepgram' ? 'Deepgram (speaker diarization)' : 'Browser (free)'}` });
   };
 
   return (
@@ -63,8 +63,8 @@ export const APIKeySettings = () => {
             <div className="font-semibold">Browser (Free)</div>
             <div className="text-sm text-gray-600">Uses Web Speech API. No speaker detection.</div>
           </button>
-          <button onClick={() => handleProviderChange('revai')} className={`p-4 rounded-lg border-2 text-left ${provider === 'revai' ? 'border-purple-600 bg-purple-50' : 'border-gray-200'}`}>
-            <div className="font-semibold">Rev AI ($0.10/hr)</div>
+          <button onClick={() => handleProviderChange('deepgram')} className={`p-4 rounded-lg border-2 text-left ${provider === 'deepgram' ? 'border-purple-600 bg-purple-50' : 'border-gray-200'}`}>
+            <div className="font-semibold">Deepgram (real-time diarization)</div>
             <div className="text-sm text-gray-600">Speaker diarization. Better accuracy.</div>
           </button>
         </div>
@@ -84,17 +84,17 @@ export const APIKeySettings = () => {
         </div>
       </div>
 
-      {/* Rev AI Key */}
+      {/* Deepgram Key */}
       <div className="bg-white rounded-lg shadow-md p-6">
-        <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><Key className="w-5 h-5 text-green-600" />Rev AI API Key (for transcription)</h2>
-        <p className="text-sm text-gray-600 mb-4">$0.10/hour with speaker detection. <a href="https://www.rev.ai/access_token" target="_blank" className="text-green-600 hover:underline">Get key</a></p>
+        <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><Key className="w-5 h-5 text-green-600" />Deepgram API Key (for transcription)</h2>
+        <p className="text-sm text-gray-600 mb-4">Real-time STT with diarization. <a href="https://console.deepgram.com/project/" target="_blank" className="text-green-600 hover:underline">Get key</a></p>
         <div className="flex gap-2">
           <div className="relative flex-1">
-            <input type={showRevAI ? 'text' : 'password'} value={revaiKey} onChange={(e) => setRevaiKeyState(e.target.value)} placeholder="Your Rev AI token" className="w-full px-4 py-2 border rounded-lg" />
-            <button onClick={() => setShowRevAI(!showRevAI)} className="absolute right-3 top-1/2 -translate-y-1/2">{showRevAI ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}</button>
+            <input type={showDeepgram ? 'text' : 'password'} value={deepgramKey} onChange={(e) => setDeepgramKeyState(e.target.value)} placeholder="Your Deepgram key" className="w-full px-4 py-2 border rounded-lg" />
+            <button onClick={() => setShowDeepgram(!showDeepgram)} className="absolute right-3 top-1/2 -translate-y-1/2">{showDeepgram ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}</button>
           </div>
-          <button onClick={handleSaveRevAI} disabled={saving === 'revai'} className="px-4 py-2 bg-green-600 text-white rounded-lg">{saving === 'revai' ? '...' : 'Save'}</button>
-          {hasRevAI && <button onClick={() => { removeRevAIKey(); setHasRevAI(false); setRevaiKeyState(''); }} className="px-4 py-2 border border-red-300 text-red-600 rounded-lg">Remove</button>}
+          <button onClick={handleSaveDeepgram} disabled={saving === 'deepgram'} className="px-4 py-2 bg-green-600 text-white rounded-lg">{saving === 'deepgram' ? '...' : 'Save'}</button>
+          {hasDeepgram && <button onClick={() => { removeDeepgramKey(); setHasDeepgram(false); setDeepgramKeyState(''); }} className="px-4 py-2 border border-red-300 text-red-600 rounded-lg">Remove</button>}
         </div>
       </div>
 

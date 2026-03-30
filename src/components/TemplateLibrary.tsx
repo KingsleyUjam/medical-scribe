@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
 import { useToast } from '../hooks/use-toast';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from './ui/dialog';
@@ -45,27 +44,20 @@ export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({ onApplyTemplat
 
   useEffect(() => { loadTemplates(); }, []);
 
+  const saveTemplates = (nextTemplates: Template[]) => {
+    localStorage.setItem('note_templates', JSON.stringify(nextTemplates));
+    setTemplates(nextTemplates);
+  };
+
   const loadTemplates = async () => {
     try {
       setLoading(true);
       setError(null);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setTemplates([]); return; }
-
-      const { data, error: fetchError } = await supabase
-        .from('templates').select('*').eq('user_id', user.id)
-        .order('created_at', { ascending: false });
-
-      if (fetchError) {
-        console.warn('Templates not available:', fetchError.message);
-        setError('Templates feature temporarily unavailable');
-        setTemplates([]);
-        return;
-      }
-      setTemplates(data || []);
+      const savedTemplates = JSON.parse(localStorage.getItem('note_templates') || '[]');
+      setTemplates(savedTemplates);
     } catch (err: any) {
       console.warn('Could not load templates:', err?.message);
-      setError('Could not connect to templates');
+      setError('Could not load local templates');
       setTemplates([]);
     } finally {
       setLoading(false);
@@ -74,22 +66,23 @@ export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({ onApplyTemplat
 
   const handleSave = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Not authenticated');
-
       if (editingTemplate) {
-        const { error } = await supabase.from('templates')
-          .update({ ...formData, updated_at: new Date().toISOString() })
-          .eq('id', editingTemplate.id);
-        if (error) throw error;
+        const nextTemplates = templates.map((template) =>
+          template.id === editingTemplate.id ? { ...template, ...formData } : template
+        );
+        saveTemplates(nextTemplates);
         toast({ title: "Template updated" });
       } else {
-        const { error } = await supabase.from('templates')
-          .insert({ ...formData, user_id: user.id });
-        if (error) throw error;
+        const nextTemplates = [
+          {
+            id: crypto.randomUUID(),
+            ...formData,
+          },
+          ...templates,
+        ];
+        saveTemplates(nextTemplates);
         toast({ title: "Template created" });
       }
-      loadTemplates();
       handleClose();
     } catch (err: any) {
       toast({ title: "Error saving", description: err.message, variant: "destructive" });
@@ -99,10 +92,9 @@ export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({ onApplyTemplat
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this template?')) return;
     try {
-      const { error } = await supabase.from('templates').delete().eq('id', id);
-      if (error) throw error;
+      const nextTemplates = templates.filter((template) => template.id !== id);
+      saveTemplates(nextTemplates);
       toast({ title: "Template deleted" });
-      loadTemplates();
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
     }
