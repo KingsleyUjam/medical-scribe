@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User } from '../types';
-import { supabase } from '../lib/supabase';
 
 interface AuthContextType {
   user: User | null;
@@ -16,72 +15,77 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        loadUserData(session.user.id);
-      }
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        loadUserData(session.user.id);
-      } else {
-        setUser(null);
-      }
-    });
-
-    return () => subscription.unsubscribe();
+    const stored = localStorage.getItem('localAuthUser');
+    if (!stored) return;
+    try {
+      const parsed = JSON.parse(stored);
+      setUser({
+        ...parsed,
+        createdAt: new Date(parsed.createdAt),
+      });
+    } catch {
+      localStorage.removeItem('localAuthUser');
+    }
   }, []);
 
-  const loadUserData = async (userId: string) => {
-    try {
-      const { data, error } = await supabase.from('users').select('*').eq('id', userId).single();
-      if (error) throw error;
-      if (data) {
-        setUser({
-          id: data.id,
-          email: data.email,
-          name: data.full_name,
-          tier: data.subscription_tier,
-          minutesUsed: data.monthly_transcription_minutes,
-          minutesAllowed: data.subscription_tier === 'pro' ? 5000 : 1000,
-          createdAt: new Date(data.created_at),
-        });
-      }
-    } catch (err) {
-      console.error('Error loading user data:', err);
+  const persistUser = (nextUser: User | null) => {
+    if (!nextUser) {
+      localStorage.removeItem('localAuthUser');
+      return;
     }
+    localStorage.setItem('localAuthUser', JSON.stringify(nextUser));
   };
 
   const login = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    if (!password) throw new Error('Password is required');
+    const existing = localStorage.getItem('localAuthUser');
+    if (existing) {
+      const parsed = JSON.parse(existing);
+      const nextUser: User = { ...parsed, createdAt: new Date(parsed.createdAt) };
+      setUser(nextUser);
+      persistUser(nextUser);
+      return;
+    }
+
+    const nextUser: User = {
+      id: crypto.randomUUID(),
+      email,
+      name: email.split('@')[0] || 'Local User',
+      tier: 'free',
+      minutesUsed: 0,
+      minutesAllowed: 1000,
+      createdAt: new Date(),
+    };
+    setUser(nextUser);
+    persistUser(nextUser);
   };
 
   const signup = async (email: string, password: string, name: string) => {
-    const { error } = await supabase.auth.signUp({
+    if (!email || !password) throw new Error('Email and password are required');
+    const nextUser: User = {
+      id: crypto.randomUUID(),
       email,
-      password,
-      options: {
-        data: { full_name: name }
-      }
-    });
-    
-    if (error) throw error;
+      name: name || email.split('@')[0] || 'Local User',
+      tier: 'free',
+      minutesUsed: 0,
+      minutesAllowed: 1000,
+      createdAt: new Date(),
+    };
+    setUser(nextUser);
+    persistUser(nextUser);
   };
 
   const logout = async () => {
-    await supabase.auth.signOut();
     setUser(null);
+    persistUser(null);
   };
 
   const updateUsage = async (minutes: number) => {
     if (user) {
       const newMinutes = user.minutesUsed + minutes;
-      await supabase.from('users').update({
-        monthly_transcription_minutes: newMinutes
-      }).eq('id', user.id);
-      setUser({ ...user, minutesUsed: newMinutes });
+      const nextUser = { ...user, minutesUsed: newMinutes };
+      setUser(nextUser);
+      persistUser(nextUser);
     }
   };
 

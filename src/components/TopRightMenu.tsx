@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button } from './ui/button';
-import { Copy, Download, Trash2, FileText, Library } from 'lucide-react';
+import { Copy, Download, Trash2, FileText, Library, Settings } from 'lucide-react';
 import { DocumentButtons } from './DocumentButtons';
 import { useNavigate } from 'react-router-dom';
 
@@ -29,6 +29,13 @@ export const TopRightMenu = ({
         variant="outline"
       >
         <Library className="w-4 h-4 mr-1" /> Templates
+      </Button>
+      <Button
+        onClick={() => navigate('/settings')}
+        size="sm"
+        variant="outline"
+      >
+        <Settings className="w-4 h-4 mr-1" /> Settings
       </Button>
       <Button 
         onClick={onCopy} 

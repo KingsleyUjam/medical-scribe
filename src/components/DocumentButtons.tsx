@@ -22,8 +22,21 @@ export const DocumentButtons = ({ transcript, disabled }: Props) => {
   const [pendingDocType, setPendingDocType] = useState('');
 
   const specialties = [
-    'Cardiology', 'Dermatology', 'ENT', 'Gastroenterology', 'General Surgery', 
-    'Neurology', 'Ophthalmology', 'Orthopaedics', 'Psychiatry', 'Respiratory', 'Urology'
+    'Cardiology',
+    'Dermatology',
+    'Endocrinology',
+    'ENT',
+    'Gastroenterology',
+    'General Surgery',
+    'Memory clinic',
+    'MSK',
+    'Neurology',
+    'Ophthalmology',
+    'Orthopaedics',
+    'Paediatrics',
+    'Psychiatry',
+    'Respiratory',
+    'Urology',
   ];
 
   const generateDocument = async (type: string, selectedSpecialty?: string) => {
@@ -97,8 +110,10 @@ export const DocumentButtons = ({ transcript, disabled }: Props) => {
           <DialogHeader><DialogTitle>Select Specialty</DialogTitle></DialogHeader>
           <div className="space-y-4 mt-4">
             <Select value={specialty} onValueChange={setSpecialty}>
-              <SelectTrigger><SelectValue placeholder="Choose specialty..." /></SelectTrigger>
-              <SelectContent>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Choose specialty..." />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
                 {specialties.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>

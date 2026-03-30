@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
 import { useToast } from '../hooks/use-toast';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
@@ -30,27 +29,9 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onApplyTempl
   const loadTemplates = async () => {
     try {
       setLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        setTemplates([]);
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('templates')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        // Silently fail - templates are optional
-        console.warn('Templates not available:', error.message);
-        setTemplates([]);
-        return;
-      }
-      setTemplates(data || []);
+      const savedTemplates = JSON.parse(localStorage.getItem('note_templates') || '[]');
+      setTemplates(savedTemplates);
     } catch (err: any) {
-      // Silently fail - templates are optional feature
       console.warn('Could not load templates:', err?.message);
       setTemplates([]);
     } finally {

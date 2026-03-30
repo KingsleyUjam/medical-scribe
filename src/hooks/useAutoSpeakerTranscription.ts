@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
 import { redactNames } from '../utils/redactNames';
 
 export interface TranscriptSegment {

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
 import { FileText, Trash2, Download, Calendar } from 'lucide-react';
 import { Button } from './ui/button';
 import { useToast } from '../hooks/use-toast';
@@ -22,16 +21,7 @@ export const ConsultationHistory = () => {
 
   const fetchConsultations = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      const { data, error } = await supabase
-        .from('transcriptions')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
+      const data = JSON.parse(localStorage.getItem('consultations') || '[]');
       setConsultations(data || []);
     } catch (err) {
       console.error('Failed to fetch consultations:', err);
@@ -42,8 +32,8 @@ export const ConsultationHistory = () => {
 
   const handleDelete = async (id: string) => {
     try {
-      const { error } = await supabase.from('transcriptions').delete().eq('id', id);
-      if (error) throw error;
+      const updated = consultations.filter(c => c.id !== id);
+      localStorage.setItem('consultations', JSON.stringify(updated));
       setConsultations(prev => prev.filter(c => c.id !== id));
       toast({ title: 'Deleted successfully' });
     } catch (err) {

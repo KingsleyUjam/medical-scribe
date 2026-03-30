@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
 import { Button } from './ui/button';
 import { ScrollArea } from './ui/scroll-area';
 import { FileText, Trash2, Calendar } from 'lucide-react';
@@ -27,12 +26,7 @@ export const HistorySidebar = ({ onSelect, refreshTrigger }: { onSelect: (transc
 
   const loadConsultations = async () => {
     try {
-      console.log('=== LOADING CONSULTATIONS ===');
-      
-      // Load from localStorage first (works for everyone)
       const localConsultations = JSON.parse(localStorage.getItem('consultations') || '[]');
-      console.log(`✅ Loaded ${localConsultations.length} consultations from localStorage`);
-      
       const consultationsWithTitles = localConsultations.map((item: any) => ({
         ...item,
         title: item.title || generateTitle(item.transcript)
@@ -40,34 +34,8 @@ export const HistorySidebar = ({ onSelect, refreshTrigger }: { onSelect: (transc
 
       setConsultations(consultationsWithTitles);
       setLoading(false);
-      
-      // Also try to load from cloud if user is logged in (optional)
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        console.log('✅ User logged in, checking cloud backup:', user.id);
-        const { data, error } = await supabase
-          .from('transcriptions')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false });
-
-        if (!error && data && data.length > 0) {
-          console.log(`✅ Found ${data.length} consultations in cloud`);
-          // Merge cloud and local, removing duplicates by title
-          const merged = [...consultationsWithTitles];
-          data.forEach((cloudItem: any) => {
-            if (!merged.find(local => local.title === cloudItem.title)) {
-              merged.push({
-                ...cloudItem,
-                title: cloudItem.title || generateTitle(cloudItem.transcript)
-              });
-            }
-          });
-          setConsultations(merged);
-        }
-      }
     } catch (err) {
-      console.error('❌ Exception loading consultations:', err);
+      console.error('Error loading consultations:', err);
       setLoading(false);
     }
   };
@@ -106,14 +74,10 @@ export const HistorySidebar = ({ onSelect, refreshTrigger }: { onSelect: (transc
 
   const handleDelete = async (id: string) => {
     try {
-      // Delete from localStorage
       const localConsultations = JSON.parse(localStorage.getItem('consultations') || '[]');
       const updatedLocal = localConsultations.filter((c: any) => c.id !== id);
       localStorage.setItem('consultations', JSON.stringify(updatedLocal));
-      
-      // Also delete from cloud if it exists there
-      await supabase.from('transcriptions').delete().eq('id', id);
-      
+
       setConsultations(prev => prev.filter(c => c.id !== id));
       toast({ title: 'Deleted successfully' });
     } catch (err) {

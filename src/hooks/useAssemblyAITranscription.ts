@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
 import { TranscriptSegment } from '../types';
 
 const SILENCE_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes in milliseconds
@@ -105,20 +104,9 @@ export const useAssemblyAITranscription = () => {
           const formData = new FormData();
           formData.append('audio', audioBlob);
 
-          const { data, error } = await supabase.functions.invoke('transcribe-audio', {
-            body: formData,
-          });
-
-          if (error) throw error;
-
-          if (data.utterances) {
-            const newSegments = data.utterances.map((utt: any) => ({
-              speaker: utt.speaker, // Already mapped to Doctor/Patient in edge function
-              text: utt.text,
-              timestamp: new Date().toISOString(),
-            }));
-            setSegments(newSegments);
-          }
+          // Supabase integration removed in local-only mode.
+          // Keep this hook as a browser recording utility without cloud transcription.
+          setError('AssemblyAI cloud transcription is disabled in local-only mode.');
 
         } catch (err: any) {
           setError(err.message);
